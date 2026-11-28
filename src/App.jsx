@@ -2,6 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { supabase, configured, lectureAuto } from "./supabase.js";
 import { RYTHMES, PAIEMENTS, CANAUX, todayISO, addMonths, daysUntil, fmt, money } from "./dates.js";
 
+const I = (d) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{d}</svg>;
+const TABS = [
+  ["payer", "À payer", I(<><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></>)],
+  ["comptes", "Comptes", I(<><path d="M3 10l9-6 9 6" /><path d="M5 10v10h14V10" /><path d="M10 20v-5h4v5" /></>)],
+  ["archive", "Archive", I(<><rect x="3" y="4" width="18" height="5" rx="1" /><path d="M5 9v11h14V9M10 13h4" /></>)],
+  ["famille", "Famille", I(<><circle cx="9" cy="8" r="3" /><path d="M3 20c0-3 3-5 6-5s6 2 6 5" /><circle cx="17" cy="9" r="2.5" /><path d="M16 15c3 0 5 2 5 5" /></>)],
+];
+
 // ---------------------------------------------------------------- root
 export default function App() {
   const [session, setSession] = useState(undefined);
@@ -135,8 +143,11 @@ function Main({ session }) {
           <h1>Factures en famille</h1>
           <div className="sub">{new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div>
         </div>
-        <button className="btn primary" type="button" disabled={!comptes.length} onClick={() => setEditFacture({})}>+ Ajouter une facture</button>
+        <button className="btn primary add-top" type="button" disabled={!comptes.length} onClick={() => setEditFacture({})}>+ Ajouter une facture</button>
       </div>
+      {!editFacture && comptes.length > 0 && (
+        <button className="fab" type="button" aria-label="Ajouter une facture" onClick={() => setEditFacture({})}>+</button>
+      )}
 
       {data.appartements.length > 1 && (
         <div className="apparts" role="group" aria-label="Appartement">
@@ -153,11 +164,13 @@ function Main({ session }) {
         <FactureForm facture={editFacture} comptes={comptes} ctx={ctx} onClose={() => setEditFacture(null)} />
       )}
 
-      <div className="tabs" role="tablist">
-        {[["payer", "À payer"], ["comptes", "Comptes"], ["archive", "Archive"], ["famille", "Famille"]].map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
+      <nav className="tabs" role="tablist" aria-label="Sections">
+        {TABS.map(([k, l, icon]) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => { setTab(k); window.scrollTo({ top: 0 }); }}>
+            <span className="tab-icon" aria-hidden="true">{icon}</span><span>{l}</span>
+          </button>
         ))}
-      </div>
+      </nav>
 
       {data.error && <div className="msg err">Impossible de charger les données : {data.error}</div>}
       {!data.loaded ? <div className="status">Chargement…</div> : (
@@ -184,7 +197,7 @@ function Stats({ factures }) {
     <div className="stats">
       <div className="stat"><span>À payer</span><b className="num">{unpaid.length}</b></div>
       <div className="stat late"><span>En retard</span><b className="num">{late.length}</b></div>
-      <div className="stat"><span>Total à payer</span><b className="num">{money(unpaid.reduce((s, f) => s + (Number(f.montant) || 0), 0))}</b></div>
+      <div className="stat"><span>Total dû</span><b className="num">{money(unpaid.reduce((s, f) => s + (Number(f.montant) || 0), 0))}</b></div>
     </div>
   );
 }
@@ -232,13 +245,6 @@ function APayer({ factures, comptes, ctx, onEdit }) {
     flash(error ? "Mise à jour impossible : " + error.message : "Marquée comme payée.");
     reload();
   }
-  async function del(f) {
-    if (f.fichier_path) await supabase.storage.from("factures").remove([f.fichier_path]);
-    const { error } = await supabase.from("factures").delete().eq("id", f.id);
-    flash(error ? "Suppression impossible : " + error.message : "Facture supprimée.");
-    reload();
-  }
-
   const expected = comptes.map((c) => {
     const fs = factures.filter((f) => f.compte_id === c.id);
     if (fs.some((f) => f.statut !== "payee")) return null;
@@ -272,7 +278,6 @@ function APayer({ factures, comptes, ctx, onEdit }) {
                   <button className="btn small primary" type="button" onClick={() => markPaid(f)}>Marquer payée</button>
                   <FileButton f={f} />
                   <button className="btn small" type="button" onClick={() => onEdit(f)}>Modifier</button>
-                  <ConfirmDelete onConfirm={() => del(f)} />
                 </div>
               </div>
             );
@@ -324,7 +329,11 @@ function FactureForm({ facture, comptes, ctx, onClose }) {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const ref = useRef();
-  useEffect(() => { ref.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, []);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.body.classList.add("sheet-open");
+    return () => document.body.classList.remove("sheet-open");
+  }, []);
   const set = (k) => (e) => setV({ ...v, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
 
   async function lire() {
@@ -352,6 +361,15 @@ function FactureForm({ facture, comptes, ctx, onClose }) {
     } catch {
       setMsg({ err: true, t: "La lecture n'a pas fonctionné. Remplissez les champs à la main." });
     } finally { setBusy(false); }
+  }
+
+  async function del() {
+    setBusy(true);
+    if (facture.fichier_path) await supabase.storage.from("factures").remove([facture.fichier_path]);
+    const { error } = await supabase.from("factures").delete().eq("id", facture.id);
+    setBusy(false);
+    if (error) { setMsg({ err: true, t: "Suppression impossible : " + error.message }); return; }
+    flash("Facture supprimée."); reload(); onClose();
   }
 
   async function save() {
@@ -389,8 +407,11 @@ function FactureForm({ facture, comptes, ctx, onClose }) {
   }
 
   return (
-    <div className="panel" ref={ref}>
-      <h2>{isEdit ? "Modifier la facture" : "Nouvelle facture"}</h2>
+    <div className="panel sheet" ref={ref} role="dialog" aria-label={isEdit ? "Modifier la facture" : "Nouvelle facture"}>
+      <div className="sheet-head">
+        <h2>{isEdit ? "Modifier la facture" : "Nouvelle facture"}</h2>
+        <button className="btn small" type="button" onClick={onClose}>Fermer</button>
+      </div>
       {lectureAuto && (
         <>
           <div className="hint">Collez le texte d'un SMS ou ajoutez le PDF ou la capture, puis « Lire automatiquement ». Vérifiez avant d'enregistrer.</div>
@@ -417,9 +438,11 @@ function FactureForm({ facture, comptes, ctx, onClose }) {
       <label className="check"><input id="f-payee" type="checkbox" checked={v.payee} onChange={set("payee")} /> Déjà payée</label>
       {v.payee && <label>Payée le<input id="f-paye-le" type="date" value={v.paye_le} onChange={set("paye_le")} /></label>}
       <label>Note (facultatif)<input id="f-note" value={v.note} onChange={set("note")} placeholder="ex. n° de facture" /></label>
-      <div className="actions" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <div className="sheet-actions">
         <button className="btn primary" type="button" disabled={busy} onClick={save}>Enregistrer</button>
         <button className="btn" type="button" onClick={onClose}>Annuler</button>
+        {isEdit && <span className="spacer" />}
+        {isEdit && <ConfirmDelete onConfirm={del} />}
       </div>
     </div>
   );
@@ -615,7 +638,7 @@ function Famille({ ctx }) {
                 </form>
               ) : (
                 <>
-                  <div><div className="name">{a.nom}</div><div className="meta">{data.comptes.filter((c) => c.appartement_id === a.id).length} comptes</div></div>
+                  <div><div className="name">{a.nom}</div><div className="meta">{((n) => n + (n > 1 ? " comptes" : " compte"))(data.comptes.filter((c) => c.appartement_id === a.id).length)}</div></div>
                   <button className="btn small" type="button" onClick={() => setRenaming(a.id)}>Renommer</button>
                 </>
               )}
