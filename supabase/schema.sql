@@ -151,3 +151,12 @@ create policy "membres suppriment fichiers" on storage.objects for delete
 do $$ begin
   alter publication supabase_realtime add table public.factures, public.comptes, public.appartements;
 exception when duplicate_object then null; end $$;
+
+-- ---------- Privilèges ----------
+-- Les nouveaux projets Supabase n'accordent plus ces droits par défaut.
+-- Les règles d'accès ci-dessus (RLS) limitent toujours les données aux membres.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.appartements, public.comptes, public.factures to authenticated;
+grant select on public.membres to authenticated;
+grant select, insert, update, delete on public.membres_autorises to authenticated;
+grant execute on function public.est_membre(), public.est_admin() to authenticated;
