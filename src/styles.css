@@ -29,11 +29,17 @@ h2 { font-size: 17px; font-weight: 600 }
 .apparts { display: flex; gap: 6px; flex-wrap: wrap }
 .chip { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 6px 14px; font: 600 14px var(--font-body); cursor: pointer }
 .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg) }
-.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px }
 .stat b { display: block; font-family: var(--font-head); font-size: 22px; font-weight: 600 }
 .stat span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em }
 .stat.late b { color: var(--late) }
+.stat small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px }
+.months { gap: 8px }
+.month { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 14px }
+.month-name { text-transform: capitalize }
+.month-bar { height: 8px; border-radius: 4px; background: var(--accent-soft); overflow: hidden }
+.month-bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto }
 .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 12px; font: 600 14px var(--font-body); color: var(--muted); cursor: pointer; white-space: nowrap }
 .tabs button[aria-selected="true"] { color: var(--fg); border-color: var(--accent) }
@@ -89,7 +95,8 @@ textarea { min-height: 70px; resize: vertical }
   .apparts { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding-inline: 16px; scrollbar-width: none }
   .apparts::-webkit-scrollbar { display: none }
   .chip { white-space: nowrap; padding: 8px 14px }
-  .stats { gap: 8px }
+  .stats { gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .month { grid-template-columns: 6.5em minmax(0, 1fr) auto; font-size: 13px }
   .stat { padding: 10px }
   .stat b { font-size: 17px }
   .stat span { font-size: 11px }

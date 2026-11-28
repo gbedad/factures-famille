@@ -158,7 +158,7 @@ function Main({ session }) {
         </div>
       )}
 
-      <Stats factures={factures} />
+      <Stats factures={factures} comptes={comptes} />
 
       {editFacture && (
         <FactureForm facture={editFacture} comptes={comptes} ctx={ctx} onClose={() => setEditFacture(null)} />
@@ -190,7 +190,25 @@ function Main({ session }) {
   );
 }
 
-function Stats({ factures }) {
+// Budget mensuel moyen : chaque compte ramené à un mois selon son rythme.
+// Montant habituel du compte, sinon montant de sa dernière facture.
+function budgetMensuel(comptes, factures) {
+  let total = 0, manquants = 0;
+  for (const c of comptes) {
+    let m = Number(c.montant_habituel) || 0;
+    if (!m) {
+      const last = factures.filter((f) => f.compte_id === c.id && Number(f.montant))
+        .sort((a, b) => (b.echeance || b.cree_le || "").localeCompare(a.echeance || a.cree_le || ""))[0];
+      m = last ? Number(last.montant) : 0;
+    }
+    if (m) total += m / (RYTHMES[c.rythme] || 1);
+    else manquants++;
+  }
+  return { total, manquants };
+}
+
+function Stats({ factures, comptes }) {
+  const budget = budgetMensuel(comptes, factures);
   const unpaid = factures.filter((f) => f.statut !== "payee");
   const late = unpaid.filter((f) => f.echeance && daysUntil(f.echeance) < 0);
   return (
@@ -198,6 +216,10 @@ function Stats({ factures }) {
       <div className="stat"><span>À payer</span><b className="num">{unpaid.length}</b></div>
       <div className="stat late"><span>En retard</span><b className="num">{late.length}</b></div>
       <div className="stat"><span>Total dû</span><b className="num">{money(unpaid.reduce((s, f) => s + (Number(f.montant) || 0), 0))}</b></div>
+      <div className="stat" title={budget.manquants ? budget.manquants + " compte(s) sans montant connu" : "Moyenne par mois, tous comptes ramenés au mois"}>
+        <span>Par mois</span><b className="num">≈ {Math.round(budget.total).toLocaleString("fr-FR")} ₪</b>
+        {budget.manquants > 0 && <small>{budget.manquants} sans montant</small>}
+      </div>
     </div>
   );
 }
@@ -542,9 +564,32 @@ function Archive({ factures, ctx, onEdit }) {
   const nameOf = (id) => data.membres.find((m) => m.user_id === id)?.nom;
   const all = [...factures].sort((a, b) => (b.echeance || b.paye_le || "").localeCompare(a.echeance || a.paye_le || ""));
   let year = null;
+  const parMois = {};
+  for (const f of factures) {
+    if (f.statut !== "payee") continue;
+    const k = (f.paye_le || f.echeance || "").slice(0, 7);
+    if (k) parMois[k] = (parMois[k] || 0) + (Number(f.montant) || 0);
+  }
+  const mois = Object.keys(parMois).sort().reverse().slice(0, 12);
+  const max = Math.max(1, ...mois.map((k) => parMois[k]));
+  const nomMois = (k) => new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString("fr-FR", { month: "short", year: "numeric" });
   return (
     <section>
-      <h2>Toutes les factures</h2>
+      <h2>Payé par mois</h2>
+      {!mois.length && <div className="empty">Les totaux apparaîtront ici dès qu'une facture sera marquée payée.</div>}
+      {mois.length > 0 && (
+        <div className="panel months">
+          {mois.map((k) => (
+            <div className="month" key={k}>
+              <span className="month-name">{nomMois(k)}</span>
+              <span className="month-bar"><i style={{ width: (parMois[k] / max) * 100 + "%" }} /></span>
+              <b className="num">{money(parMois[k])}</b>
+            </div>
+          ))}
+          <div className="hint">Selon la date de paiement. 12 derniers mois au plus.</div>
+        </div>
+      )}
+      <h2 style={{ marginTop: 8 }}>Toutes les factures</h2>
       <div className="list">
         {!all.length && <div className="empty">Les factures enregistrées apparaîtront ici, classées par année.</div>}
         {all.map((f) => {
